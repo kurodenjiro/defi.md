@@ -302,20 +302,21 @@ Capital allocation: Aave 70%, Morpho 30%. Pyth oracle for WLD/USD pricing.`,
 ];
 
 // APY weight per pool: what portion of each APY component applies
-export const POOL_APY_WEIGHT: Record<PoolId, Record<string, number>> = {
+export const POOL_APY_WEIGHT: Record<string, Record<string, number>> = {
   'safe-yield':     { lending_apy: 1.0, reward_apy: 0.8, lottery_apy: 0 },
   'jackpot-hunter': { lending_apy: 1.0, reward_apy: 1.2, lottery_apy: 0 },
   'yield-rewards':  { lending_apy: 1.0, reward_apy: 1.0, lottery_apy: 0 },
-  'wld-rewards':    { lending_apy: 0.9, reward_apy: 1.2, lottery_apy: 0 }
+  'wld-rewards':    { lending_apy: 0.9, reward_apy: 1.2, lottery_apy: 0 },
+  'sol-yield':      { lending_apy: 1.0, reward_apy: 1.0, lottery_apy: 0 }
 };
 
 export function calcPoolApy(
-  poolId: PoolId,
+  poolId: string,
   lendingApy: number,
   rewardApy: number,
   lotteryApy: number
 ): number {
-  const w = POOL_APY_WEIGHT[poolId];
+  const w = POOL_APY_WEIGHT[poolId] || { lending_apy: 1, reward_apy: 1, lottery_apy: 0 };
   return +(
     lendingApy * w.lending_apy +
     rewardApy  * w.reward_apy  +
