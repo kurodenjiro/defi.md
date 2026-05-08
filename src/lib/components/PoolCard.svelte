@@ -22,14 +22,12 @@
   let errorMsg = '';
 
   $: chain = apyData.chain as Chain;
-  $: poolApy = calcPoolApy(pool.id, apyData.lendingApy, apyData.rewardApy, apyData.lotteryApy);
+  $: poolApy = calcPoolApy(pool.id, apyData.lendingApy, apyData.rewardApy);
   $: lendingContrib  = +(apyData.lendingApy * (pool.apyComponents.includes('lending_apy') ? 1 : 0)).toFixed(2);
   $: rewardContrib   = +(apyData.rewardApy  * (pool.apyComponents.includes('reward_apy')  ? 1 : 0)).toFixed(2);
-  $: lotteryContrib  = 0;
 
   $: balance = $wallet.balance[selectedAsset] ?? 0;
   $: amountNum = parseFloat(amount) || 0;
-  $: tickets = pool.lotteryEnabled ? Math.floor(amountNum) : 0;
   $: estMonthly = amountNum * (poolApy / 100) / 12;
   $: estYearly  = amountNum * (poolApy / 100);
   $: myPosition = $staking.positions.find(p => p.chain === chain && p.asset === selectedAsset);
@@ -70,7 +68,7 @@
       if (!res.ok) throw new Error();
 
       if (activeTab === 'stake') {
-        staking.addPosition({ chain, asset: selectedAsset, shares: amountNum * 0.9998, depositUsd: amountNum, tickets });
+        staking.addPosition({ chain, asset: selectedAsset, shares: amountNum * 0.9998, depositUsd: amountNum, tickets: 0 });
       } else if (myPosition) {
         staking.removePosition(myPosition.id, amountNum);
       }
@@ -137,13 +135,6 @@
           <span class="apy-dot" style="background:#a78bfa"></span>
           <span>Rewards</span>
           <strong>{rewardContrib}%</strong>
-        </div>
-      {/if}
-      {#if lotteryContrib > 0}
-        <div class="apy-row">
-          <span class="apy-dot" style="background:#fbbf24"></span>
-          <span>Lottery EV</span>
-          <strong>{lotteryContrib}%</strong>
         </div>
       {/if}
     </div>

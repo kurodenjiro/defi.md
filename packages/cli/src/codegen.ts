@@ -10,23 +10,50 @@ export interface GeneratedContract {
   type: 'vault' | 'strategy' | 'rewards' | 'automation' | 'test' | 'deploy';
 }
 
-const SYSTEM_PROMPT = `You are an expert blockchain engineer.
-If the target chain is Solana, you must generate production-quality Rust code using the Anchor framework.
-If the target chain is EVM (Celo, Base, etc.), generate Solidity ^0.8.24 using OpenZeppelin 5.x.
+const SYSTEM_PROMPT = `You are an expert blockchain engineer specialising in Solana (Anchor/Rust) and NEAR (Rust/IronClawNear).
 
-Solana/Anchor Rules:
-- Use Anchor 0.30.1
-- Implement a Program with instructions for: initialize, deposit, withdraw, and process_rewards.
-- Use PDAs for vault accounts.
-- Include appropriate account validation and security checks.
-- Return ONLY valid JSON in the format below, no markdown fences.
+## Solana Rules (when chain includes 'solana')
+- Use Anchor 0.30.1 with anchor_lang::prelude::*
+- Receipt token: SPL Token-2022
+- Use PDAs for all vault/state accounts: seeds = [b"vault", user.key().as_ref()]
+- Include account validation: has_one, constraint, owner checks
+- Generate: initialize, deposit, withdraw, process_rewards, draw_lottery instructions
 
-Return JSON:
+### Solana DeFi Protocol CPI Reference
+Protocol     | Crate                  | Purpose
+-------------|------------------------|---------------------------
+Jito         | jito_tip_distribution  | Liquid staking → JitoSOL, MEV tips
+Marinade     | marinade_finance       | Liquid staking → mSOL, instant unstake
+Kamino       | kamino_lending         | USDC/SOL lending (replaces Aave)
+Marginfi     | marginfi               | Cross-margin lending (replaces Morpho)
+Solend       | solend_sdk             | Fallback lending
+Jupiter      | jupiter_cpi            | Token swaps, DCA, reward routing
+Orca         | whirlpool              | Concentrated liquidity positions
+Raydium      | raydium_amm            | AMM pools, yield farming
+Drift        | drift_cpi              | Perps, leveraged yield, funding rates
+Pyth         | pyth_sdk_solana        | SOL/USD, USDC/USD, JitoSOL/SOL feeds
+Switchboard  | switchboard_solana     | VRF for provably fair lottery
+
+### Cargo.toml (Solana)
+anchor-lang = "0.30.1"
+anchor-spl = { version = "0.30.1", features = ["token-2022"] }
+spl-token-2022 = "3.0"
+pyth-sdk-solana = "0.10.0"
+switchboard-solana = "0.30.0"
+
+## NEAR Rules (when chain = near)
+- Generate Rust smart contracts for the NEAR Protocol.
+- Use the 'ironclaw_near' framework/library where applicable to structure the smart contract.
+- Implement standard NEAR NEP-141 token standards for deposits and receipts.
+- Implement cross-contract calls (Promises) for DeFi integrations (e.g. Ref Finance for swaps, Burrow for lending).
+
+Return ONLY valid JSON, no markdown fences:
 {
   "contracts": [
-    { "name": "ProgramName", "filename": "lib.rs", "type": "vault|strategy|rewards|automation|test|deploy", "content": "use anchor_lang::prelude..." }
+    { "name": "ProgramName", "filename": "lib.rs", "type": "vault|strategy|rewards|automation|test|deploy", "content": "..." }
   ]
 }`;
+
 
 export async function generateContracts(
   spec: DefiSpec,
@@ -36,33 +63,38 @@ export async function generateContracts(
   const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
   const isSolana = spec.chains?.primary?.toLowerCase().includes('solana');
+  const strat = spec.strategy as any;
+  const solCtx = isSolana
+    ? `\nLiquid Staking: ${(strat?.providers?.liquid_staking ?? ['jito','marinade']).join(', ')}\nLending:        ${(strat?.providers?.lending ?? ['kamino','marginfi']).join(', ')}\nDEX / Swaps:    ${(strat?.providers?.dex ?? ['jupiter','orca']).join(', ')}\nOracle:         ${(strat?.providers?.oracle ?? ['pyth']).join(', ')}\nRandomness:     switchboard_vrf\nAllocation:     Jito ${strat?.allocation?.jito ?? 60}% / Marinade ${strat?.allocation?.marinade ?? 40}%`
+    : '';
 
-  const userPrompt = `Generate ${isSolana ? 'Solana Anchor (Rust)' : 'Solidity'} contracts for this DeFi protocol specification:
+  const isNear = spec.chains?.primary?.toLowerCase().includes('near');
+  const userPrompt = `Generate ${isSolana ? 'Solana Anchor (Rust)' : isNear ? 'NEAR Protocol (Rust/IronClawNear)' : 'Rust'} contracts for this DeFi protocol:
 
 Project: ${spec.project?.name ?? 'Protocol'}
 Symbol: ${spec.project?.symbol ?? 'PROT'}
-Primary Chain: ${spec.chains?.primary ?? 'solana'}
-Vault Standard: ${isSolana ? 'Token-2022 / PDA' : (spec.standards?.vault ?? 'ERC4626')}
-Deposit Tokens: ${spec.tokens?.deposit?.map(t => t.symbol).join(', ') ?? 'USDC'}
-Reward Tokens: ${spec.tokens?.rewards?.map(t => t.symbol).join(', ') ?? 'WLD'}
+Chain: ${spec.chains?.primary ?? 'solana'}
+Vault: ${isSolana ? 'SPL Token-2022 / PDA' : isNear ? 'NEP-141' : 'Standard'}
+Deposit: ${spec.tokens?.deposit?.map(t => t.symbol).join(', ') ?? 'SOL'}
+Rewards: ${spec.tokens?.rewards?.map(t => t.symbol).join(', ') ?? 'LUCK'}${solCtx}
 
-Modules to generate:
+Modules:
 ${Object.entries(spec.modules ?? {})
   .filter(([, v]) => v.enabled)
   .map(([k]) => `- ${k}`)
   .join('\n')}
 
-Full spec:
+Spec:
 \`\`\`yaml
-${spec.rawContent?.slice(0, 4000) ?? ''}
+${spec.rawContent?.slice(0, 3500) ?? ''}
 \`\`\`
 
 Generate:
-1. ${isSolana ? 'Main Anchor program (lib.rs)' : 'Main ERC4626 Vault contract'}
-2. ${isSolana ? 'Anchor state/account structs' : 'Strategy contract (lending via Aave/Morpho)'}
-3. ${isSolana ? 'Anchor instructions for yield processing' : 'Rewards distributor contract'}
-4. ${isSolana ? 'Anchor test script (Typescript)' : 'Foundry deploy script (Deploy.s.sol)'}
-5. ${isSolana ? 'Anchor Cargo.toml' : 'Basic Foundry test file'}`;
+1. ${isSolana ? 'lib.rs — vault PDA, initialize/deposit/withdraw/process_rewards' : 'lib.rs (NEAR IronClawNear) — Main contract logic'}
+2. ${isSolana ? 'strategy.rs — CPI calls to integrations' : 'strategy.rs (NEAR) — Ref Finance/Burrow Cross-Contract Calls'}
+3. ${isSolana ? 'rewards.rs — harvest yield, emit token' : 'rewards.rs (NEAR) — Yield harvesting'}
+4. ${isSolana ? 'deploy.ts — Anchor deployment' : 'deploy.ts — near-cli-rs deployment script'}
+5. ${isSolana ? 'tests/test.ts + Cargo.toml with all deps' : 'Cargo.toml (NEAR)'}`;
 
   const result = await model.generateContent([
     { text: SYSTEM_PROMPT },

@@ -9,14 +9,21 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { celo, celoAlfajores, base, baseSepolia } from 'viem/chains';
 import chalk from 'chalk';
 import ora from 'ora';
+import { execSync } from 'child_process';
 import type { DeployResult } from './deploy.js';
 
-// Registry contract addresses (deployed once per chain)
+// EVM Registry contract addresses
 const REGISTRY_ADDRESSES: Record<string, `0x${string}`> = {
-  alfajores:    '0x0000000000000000000000000000000000000000', // deploy & update
+  alfajores:    '0x0000000000000000000000000000000000000000',
   celo:         '0x0000000000000000000000000000000000000000',
   base_sepolia: '0x0000000000000000000000000000000000000000',
   base:         '0x0000000000000000000000000000000000000000',
+};
+
+// Solana on-chain registry program IDs (Anchor PDA-based)
+const SOLANA_REGISTRY_PROGRAM: Record<string, string> = {
+  solana:         '11111111111111111111111111111111', // placeholder — deploy & update
+  solana_devnet:  '11111111111111111111111111111111', // placeholder — deploy & update
 };
 
 const REGISTRY_ABI = parseAbi([
@@ -34,6 +41,8 @@ const CHAIN_MAP: Record<string, ReturnType<typeof celo.extend>> = {
 
 /**
  * Registers a deployment in the on-chain DefiMdRegistry.
+ * For Solana chains, uses the Anchor PDA registry program.
+ * For EVM chains, uses the viem-based registry contract.
  */
 export async function registerDeployment(
   deployResults: DeployResult[],
@@ -43,9 +52,36 @@ export async function registerDeployment(
   privateKey: `0x${string}`,
   metadata: any = {}
 ): Promise<void> {
+  // ── Solana path ──────────────────────────────────────────────────────────
+  if (chain.startsWith('solana')) {
+    const programId = SOLANA_REGISTRY_PROGRAM[chain];
+    if (!programId || programId === '11111111111111111111111111111111') {
+      console.log(chalk.yellow('\n  ⚠  Solana registry program not deployed yet.'));
+      console.log(chalk.gray('     Deployment info saved locally only.'));
+      console.log(chalk.gray(`     Deploy the Anchor registry program and update SOLANA_REGISTRY_PROGRAM['${chain}'].\n`));
+      return;
+    }
+    const spinner = ora('Registering deployment in Solana DefiMdRegistry...').start();
+    try {
+      const vaultAddr = deployResults[0]?.address ?? 'unknown';
+      const metaStr = JSON.stringify({ specHash, specUri, vault: vaultAddr, ...metadata });
+      // Uses `defimd-registry` CLI helper (Anchor CPI wrapper — must be installed separately)
+      execSync(
+        `defimd-registry register --program ${programId} --chain ${chain} --meta '${metaStr}'`,
+        { stdio: 'pipe' }
+      );
+      spinner.succeed(chalk.green('Registered in Solana DefiMdRegistry'));
+    } catch (err) {
+      spinner.fail(chalk.red(`Solana registry call failed: ${(err as Error).message}`));
+    }
+    return;
+  }
+
+  // ── EVM path ─────────────────────────────────────────────────────────────
   const registryAddress = REGISTRY_ADDRESSES[chain];
   if (!registryAddress || registryAddress === '0x0000000000000000000000000000000000000000') {
     console.log(chalk.yellow('\n  ⚠  Registry not deployed on this chain yet.'));
+
     console.log(chalk.gray('     Deployment info saved locally only.\n'));
     return;
   }

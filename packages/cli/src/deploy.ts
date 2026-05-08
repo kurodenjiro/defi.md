@@ -21,6 +21,13 @@ const CHAIN_MAP: Record<string, ReturnType<typeof celo.extend>> = {
   base_sepolia: baseSepolia,
 };
 
+// Solana RPC endpoints (override with HELIUS_API_KEY for enhanced RPC)
+const SOLANA_RPC: Record<string, string> = {
+  solana:         process.env.HELIUS_RPC ?? 'https://api.mainnet-beta.solana.com',
+  solana_devnet:  process.env.HELIUS_DEVNET_RPC ?? 'https://api.devnet.solana.com',
+  solana_testnet: 'https://api.testnet.solana.com',
+};
+
 export interface DeployResult {
   contractName: string;
   address: `0x${string}`;
@@ -30,10 +37,15 @@ export interface DeployResult {
 }
 
 const EXPLORER_MAP: Record<string, string> = {
-  celo:         'https://celoscan.io/address',
-  alfajores:    'https://alfajores.celoscan.io/address',
-  base:         'https://basescan.org/address',
-  base_sepolia: 'https://sepolia.basescan.org/address',
+  // EVM
+  celo:           'https://celoscan.io/address',
+  alfajores:      'https://alfajores.celoscan.io/address',
+  base:           'https://basescan.org/address',
+  base_sepolia:   'https://sepolia.basescan.org/address',
+  // Solana
+  solana:         'https://solscan.io/account',
+  solana_devnet:  'https://solscan.io/account',
+  solana_testnet: 'https://solscan.io/account',
 };
 
 /**
@@ -64,32 +76,43 @@ async function deploySolanaProgram(
 ): Promise<DeployResult[]> {
   const spinner = ora('Deploying Solana program...').start();
   try {
-    // Save private key to a temporary file for solana-cli
     const keypairPath = path.join(contractsDir, 'deploy-key.json');
-    // Convert 0x hex to byte array for Solana
     const secret = Uint8Array.from(Buffer.from(privateKey.slice(2), 'hex'));
     await fs.writeJson(keypairPath, Array.from(secret));
 
-    const rpcUrl = chain.includes('devnet') ? 'https://api.devnet.solana.com' : 'https://api.mainnet-beta.solana.com';
-    
-    // Build and Deploy
-    execSync(`anchor build`, { cwd: contractsDir, stdio: 'pipe' });
-    const output = execSync(`anchor deploy --provider.cluster ${rpcUrl} --provider.wallet ${keypairPath}`, { 
-      cwd: contractsDir, 
-      stdio: 'pipe' 
-    }).toString();
+    const rpcUrl = SOLANA_RPC[chain] ?? SOLANA_RPC['solana_devnet'];
+    const cluster = chain.includes('devnet') ? 'devnet'
+      : chain.includes('testnet') ? 'testnet'
+      : 'mainnet-beta';
 
-    // Extract Program ID from output
-    const progIdMatch = output.match(/Program Id: (\w+)/);
+    execSync('anchor build', { cwd: contractsDir, stdio: 'pipe' });
+    const output = execSync(
+      `anchor deploy --provider.cluster ${rpcUrl} --provider.wallet ${keypairPath}`,
+      { cwd: contractsDir, stdio: 'pipe' }
+    ).toString();
+
+    // Extract Program ID
+    const progIdMatch = output.match(/Program Id:\s*(\w+)/) ||
+                        output.match(/Deploying program "[^"]+"\.\.\. Program Id: (\w+)/);
     const progId = progIdMatch ? progIdMatch[1] : 'unknown';
 
-    spinner.succeed(chalk.green('Solana program deployed'));
+    const clusterParam = cluster !== 'mainnet-beta' ? `?cluster=${cluster}` : '';
+    const solscanUrl   = `https://solscan.io/account/${progId}${clusterParam}`;
+    const solanafmUrl  = `https://solana.fm/address/${progId}${cluster !== 'mainnet-beta' ? `?cluster=${cluster}-solana` : ''}`;
+
+    // Clean up keypair
+    await fs.remove(keypairPath);
+
+    spinner.succeed(chalk.green(`Solana program deployed: ${progId}`));
+    console.log(chalk.gray(`  Solscan:  ${solscanUrl}`));
+    console.log(chalk.gray(`  SolanaFM: ${solanafmUrl}`));
+
     return [{
       contractName: 'Main Program',
       address: progId as `0x${string}`,
-      txHash: '0x', // anchor deploy doesn't return tx hash easily
+      txHash: '0x',
       chain,
-      explorerUrl: `https://solscan.io/account/${progId}${chain.includes('devnet') ? '?cluster=devnet' : ''}`,
+      explorerUrl: solscanUrl,
     }];
   } catch (err) {
     spinner.fail(chalk.red(`Solana deployment failed: ${(err as Error).message}`));

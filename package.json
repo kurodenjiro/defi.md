@@ -26,6 +26,7 @@
 		"@types/better-sqlite3": "^7.6.13",
 		"better-sqlite3": "^12.9.0",
 		"chart.js": "^4.5.1",
+		"postgres": "^3.4.9",
 		"svelte-chartjs": "^4.0.1",
 		"viem": "^2.48.8",
 		"wagmi": "^3.6.9"

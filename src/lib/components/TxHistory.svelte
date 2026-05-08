@@ -15,15 +15,13 @@
   const typeIcon: Record<string, string> = {
     deposit: '⬆',
     withdraw: '⬇',
-    claim: '🎁',
-    lottery_win: '🏆'
+    claim: '🎁'
   };
 
   const typeColor: Record<string, string> = {
     deposit: '#35D07F',
     withdraw: '#f87171',
-    claim: '#a78bfa',
-    lottery_win: '#fbbf24'
+    claim: '#a78bfa'
   };
 
   const statusBadge: Record<string, { label: string; color: string }> = {

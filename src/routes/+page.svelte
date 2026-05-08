@@ -5,14 +5,16 @@
   import PoolDetailsModal from '$lib/components/PoolDetailsModal.svelte';
   import Portfolio from '$lib/components/Portfolio.svelte';
   import TxHistory from '$lib/components/TxHistory.svelte';
+  import SolanaWallet from '$lib/components/SolanaWallet.svelte';
   import { staking } from '$lib/stores/staking';
   import { wallet } from '$lib/stores/wallet';
   import { POOLS, calcPoolApy } from '$lib/pools';
   import type { Pool } from '$lib/pools';
 
-  let selectedPool: Pool | null = null;   // for Details modal
-  let chainFilter: 'all' | 'celo' | 'base' | 'near' = 'all';
+  let selectedPool: Pool | null = null;
+  let chainFilter: 'all' | 'near' | 'solana' = 'all';
   let riskFilter: 'all' | 'low' | 'medium' = 'all';
+  let ecosystemFilter: 'all' | 'near' | 'solana' = 'all';
   let sessionTxs: Array<{
     id: string; type: string; asset: string;
     amount: number; chain: string; status: string; created_at: number;
@@ -39,13 +41,17 @@
   }
 
   $: apyMap = $staking.apyData;
-  $: activeChainApy = apyMap[$wallet.chain] ?? apyMap.celo;
+  $: activeChainApy = apyMap[$wallet.chain] ?? apyMap.near;
   $: filteredPools = POOLS.filter(p => {
     if (riskFilter !== 'all' && p.risk !== riskFilter) return false;
+    if (ecosystemFilter === 'solana' && p.chain !== 'solana') return false;
+    if (ecosystemFilter === 'near'   && p.chain !== 'near') return false;
     return true;
   });
+  $: solanaPoolCount = POOLS.filter(p => p.chain === 'solana').length;
+  $: nearPoolCount   = POOLS.filter(p => p.chain === 'near').length;
   $: totalTvl = Object.values(apyMap).reduce((s, a) => s + a.tvl, 0);
-  $: maxPoolApy = Math.max(...POOLS.map(p => calcPoolApy(p.id, activeChainApy.lendingApy, activeChainApy.rewardApy, activeChainApy.lotteryApy)));
+  $: maxPoolApy = Math.max(...POOLS.map(p => calcPoolApy(p.id, activeChainApy.lendingApy, activeChainApy.rewardApy)));
 
   function fmtM(n: number) {
     return n >= 1_000_000 ? `$${(n/1_000_000).toFixed(2)}M` : `$${(n/1000).toFixed(1)}K`;
@@ -53,8 +59,8 @@
 </script>
 
 <svelte:head>
-  <title>DeFi.md — Markdown-Driven Protocol Deployment</title>
-  <meta name="description" content="Turn your DeFi specifications into live protocols. Multi-pool staking across Celo, Base and NEAR, powered by AI and Markdown." />
+  <title>DeFi.md — Solana + Multi-Chain Protocol Deployment</title>
+  <meta name="description" content="Deploy DeFi protocols from Markdown. Solana liquid staking via Jito & Marinade, Kamino lending, Jupiter DCA, Orca Whirlpool LP, and Drift perpetuals — plus EVM on Celo & Base." />
 </svelte:head>
 
 <!-- Details Modal -->
@@ -71,16 +77,21 @@
     <section class="hero">
       <div class="hero-eyebrow">
         <span class="badge-dot"></span>
-        Experimental · v0.1.0 · defi-md/v1
+        Experimental · v0.2.0 · defi-md/v1 · Solana + EVM
       </div>
       <h1 class="hero-title">
         Markdown to Protocol.<br>
-        <span class="g-text">AI Powered DeFi.</span>
+        <span class="g-text">Solana. AI Powered.</span>
       </h1>
       <p class="hero-sub">
-        Deploy secure yield strategies directly from <code>DeFi.md</code> specifications.
-        Automated ERC4626 vaults, yield harvesting, and cross-chain liquidity management.
+        Deploy Solana Anchor programs and EVM vaults directly from <code>defi.md</code> specs.
+        Jito · Marinade · Kamino · Jupiter · Orca · Drift · Switchboard VRF.
       </p>
+
+      <!-- Solana wallet connect -->
+      <div class="hero-wallet">
+        <SolanaWallet />
+      </div>
 
       <div class="hero-stats">
         <div class="hs">
@@ -94,13 +105,18 @@
         </div>
         <div class="hs-sep"></div>
         <div class="hs">
-          <div class="hs-val">{POOLS.length}</div>
-          <div class="hs-lbl">Pool Strategies</div>
+          <div class="hs-val sol-text">{solanaPoolCount}</div>
+          <div class="hs-lbl">Solana Pools</div>
         </div>
         <div class="hs-sep"></div>
         <div class="hs">
-          <div class="hs-val">3</div>
-          <div class="hs-lbl">Chains</div>
+          <div class="hs-val">{nearPoolCount}</div>
+          <div class="hs-lbl">NEAR Pools</div>
+        </div>
+        <div class="hs-sep"></div>
+        <div class="hs">
+          <div class="hs-val">14</div>
+          <div class="hs-lbl">Protocols</div>
         </div>
       </div>
     </section>
@@ -110,9 +126,19 @@
       <div class="sec-header">
         <div>
           <h2 class="sec-title">Staking Pools</h2>
-          <p class="sec-sub">All pools derived from <code>defi.md</code> protocol spec. Click <strong>Details</strong> to view full spec.</p>
+          <p class="sec-sub">All pools derived from <code>defi.md</code> spec. Click <strong>Details</strong> to view full spec.</p>
         </div>
         <div class="filters">
+          <!-- Ecosystem filter -->
+          <div class="filter-group">
+            <span class="filter-label">Ecosystem</span>
+            <div class="filter-btns">
+              <button class="filter-btn" class:active={ecosystemFilter==='all'}    on:click={() => ecosystemFilter='all'}>All</button>
+              <button class="filter-btn sol-btn" class:active={ecosystemFilter==='solana'} on:click={() => ecosystemFilter='solana'}>🟣 Solana</button>
+              <button class="filter-btn" class:active={ecosystemFilter==='near'}    on:click={() => ecosystemFilter='near'}>🌐 NEAR</button>
+            </div>
+          </div>
+          <!-- Risk filter -->
           <div class="filter-group">
             <span class="filter-label">Risk</span>
             <div class="filter-btns">
@@ -156,7 +182,7 @@
     <section class="section">
       <div class="sec-header">
         <h2 class="sec-title">Pool Comparison</h2>
-        <span class="sec-tag">Based on {($wallet.chain ?? 'celo').toUpperCase()} rates</span>
+        <span class="sec-tag">Based on {($wallet.chain ?? 'near').toUpperCase()} rates</span>
       </div>
       <div class="cmp-table-wrap">
         <table class="cmp-table">
@@ -174,7 +200,7 @@
           </thead>
           <tbody>
             {#each POOLS as pool}
-              {@const apy = calcPoolApy(pool.id, activeChainApy.lendingApy, activeChainApy.rewardApy, activeChainApy.lotteryApy)}
+              {@const apy = calcPoolApy(pool.id, activeChainApy.lendingApy, activeChainApy.rewardApy)}
               <tr>
                 <td>
                   <div class="cmp-pool">
@@ -221,18 +247,9 @@
       <TxHistory transactions={sessionTxs} />
     </section>
 
-    <!-- ── Protocol Strip ── -->
-    <section class="proto-strip">
-      <div class="proto-item"><span>🏦</span><div><div class="pi-title">Yield</div><div class="pi-val">Aave 70% · Morpho 30%</div></div></div>
-      <div class="proto-item"><span>🔮</span><div><div class="pi-title">Oracles</div><div class="pi-val">Chainlink USDC · Pyth WLD</div></div></div>
-      <div class="proto-item"><span>🔐</span><div><div class="pi-title">Security</div><div class="pi-val">Pausable · Reentrancy · Multisig</div></div></div>
-      <div class="proto-item"><span>🤖</span><div><div class="pi-title">Keeper</div><div class="pi-val">compound · rebalance · distribute rewards</div></div></div>
-      <div class="proto-item"><span>📋</span><div><div class="pi-title">Contracts</div><div class="pi-val">Foundry · OpenZeppelin</div></div></div>
-    </section>
-
     <footer class="footer">
-      <div class="ft-brand">📄 DeFi.md <span>v0.1.0 · AI to Protocol</span></div>
-      <div class="ft-spec">spec: defi-md/v1 · Celo · Base · NEAR</div>
+      <div class="ft-brand">📄 DeFi.md <span>v0.2.0 · AI to Protocol</span></div>
+      <div class="ft-spec">spec: defi-md/v1 · Solana · NEAR</div>
     </footer>
   </main>
 </div>
@@ -272,6 +289,25 @@
   .hero-sub { max-width:620px; font-size:.95rem; color:rgba(255,255,255,.4); line-height:1.75; }
   .hero-sub code { font-family:'JetBrains Mono',monospace; font-size:.82rem;
     background:rgba(255,255,255,.06); padding:2px 6px; border-radius:4px; color:rgba(255,255,255,.6); }
+
+  .hero-wallet {
+    display: flex;
+    justify-content: center;
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  .sol-text {
+    background: linear-gradient(135deg, #9945FF, #14F195);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .sol-btn.active {
+    background: rgba(153,69,255,0.15) !important;
+    color: #9945FF !important;
+    border-color: rgba(153,69,255,0.35) !important;
+  }
 
   .hero-stats {
     display:flex; align-items:center; gap:2rem; flex-wrap:wrap; justify-content:center;

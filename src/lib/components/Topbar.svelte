@@ -2,10 +2,9 @@
   import { wallet, shortAddress } from '$lib/stores/wallet';
   import type { Chain } from '$lib/stores/wallet';
   import { page } from '$app/stores';
+  import { onMount } from 'svelte';
 
   const chains = [
-    { id: 'celo' as Chain, name: 'Celo', icon: '🌿', color: '#35D07F' },
-    { id: 'base' as Chain, name: 'Base', icon: '🔵', color: '#0052FF' },
     { id: 'near' as Chain, name: 'NEAR', icon: '🌐', color: '#00C1DE' },
     { id: 'solana' as Chain, name: 'Solana', icon: '🟣', color: '#9945FF' }
   ];
@@ -16,13 +15,37 @@
     { href: '/profile', label: 'Profile', icon: '👤' },
   ];
 
-  function connectWallet() {
-    // Simulate Privy wallet connect
-    const mockAddress = '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-    wallet.connect(mockAddress);
+  let privy: any;
+
+  onMount(() => {
+    // Check if Privy is available (assuming it's loaded via script tag or similar in production)
+    if (typeof window !== 'undefined' && (window as any).Privy) {
+      privy = (window as any).Privy;
+    }
+  });
+
+  async function connectWallet() {
+    if (privy) {
+      try {
+        await privy.login();
+        // Assuming Privy sets some user info or we listen to an event
+        // For now, if login succeeds, we mock the address it returns
+        const address = await privy.getUser()?.wallet?.address || '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        wallet.connect(address);
+      } catch (err) {
+        console.error("Privy login failed", err);
+      }
+    } else {
+      // Fallback if Privy SDK isn't loaded
+      const mockAddress = '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+      wallet.connect(mockAddress);
+    }
   }
 
-  function disconnect() {
+  async function disconnect() {
+    if (privy) {
+      await privy.logout();
+    }
     wallet.disconnect();
   }
 

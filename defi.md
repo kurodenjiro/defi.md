@@ -4,27 +4,31 @@ spec: defi-md/v1
 project:
   name: LuckyStake
   symbol: LUCK
-  version: 0.1.0
+  version: 0.2.0
 
   category:
     - staking
-    - lottery
     - yield
+    - liquid-staking
 
   status: experimental
 
 chains:
 
-  primary: celo
+  primary: solana
 
   supported:
+    - solana
+    - solana_devnet
     - celo
-    - near
     - base
 
 tokens:
 
   deposit:
+    - symbol: SOL
+      decimals: 9
+
     - symbol: USDC
       decimals: 6
 
@@ -38,25 +42,33 @@ tokens:
     - symbol: LUCK
       decimals: 18
 
+    - symbol: JitoSOL
+      decimals: 9
+
+    - symbol: mSOL
+      decimals: 9
+
 receipt_token:
 
   symbol: stLUCK
+  standard: Token-2022
 
 standards:
 
-  vault: ERC4626
+  vault: ERC4626        # EVM
+  solana_vault: PDA     # Solana (Anchor)
 
 compiler:
 
-  language: solidity
+  language: rust
 
   framework:
-    - foundry
-    - openzeppelin
+    - anchor
+    - spl-token-2022
+    - foundry           # EVM fallback
 
   generate:
     - vault
-    - lottery
     - rewards
     - automation
     - tests
@@ -73,10 +85,10 @@ modules:
   rewards:
     enabled: true
 
-  lottery:
+  automation:
     enabled: true
 
-  automation:
+  liquid_staking:
     enabled: true
 
   governance:
@@ -88,25 +100,25 @@ modules:
 
 vault:
 
-  asset: USDC
+  asset: SOL
 
   limits:
 
-    min_deposit: 10
+    min_deposit: 0.1
 
-    max_wallet: 100000
+    max_wallet: 5000
 
   withdrawal:
 
-    delay: 24h
+    delay: 0h
 
-    queue: true
+    queue: false
 
   accounting:
 
     shares: proportional
 
-    precision: 1e18
+    precision: 1e9
 
 ---
 
@@ -114,94 +126,49 @@ vault:
 
 strategy:
 
-  type: yield_lottery
+  type: yield_optimiser
 
   execution:
 
-    - lend
-    - harvest
-    - split_yield
+    - stake            # liquid stake SOL via Jito / Marinade
+    - lend             # lend USDC via Kamino / Marginfi
+    - harvest          # collect staking rewards + lending interest
+    - swap             # Jupiter: convert rewards to target token
+    - split_yield      # split: treasury | depositors
     - distribute_rewards
 
   providers:
 
+    liquid_staking:
+      - jito           # primary: 60% of SOL deposits → JitoSOL (MEV rewards)
+      - marinade       # secondary: 40% of SOL deposits → mSOL
+
     lending:
-      - aave
-      - morpho
+      - kamino         # primary: USDC lending (Kamino V3)
+      - marginfi       # secondary: cross-margin lending
+      - solend         # fallback: broad asset support
+
+    dex:
+      - jupiter        # swap / DCA / limit orders
+      - orca           # concentrated liquidity (Whirlpools)
+      - raydium        # AMM + CLOB, liquidity pools
+      - meteora        # DLMM dynamic pools
+
+    perpetuals:
+      - drift          # leveraged yield / hedging strategies
+
+    mev:
+      - jito_block_engine  # capture MEV tips for vault
 
   allocation:
 
-    aave: 70
-    morpho: 30
+    # SOL deposit routing
+    jito: 60
+    marinade: 40
 
----
-
-# rewards
-
-rewards:
-
-  tokens:
-
-    - token: WLD
-
-      distribution:
-        type: proportional
-
-      source:
-        - yield
-
-    - token: LUCK
-
-      distribution:
-        type: emission
-
-      emission:
-
-        per_second: 0.25
-
----
-
-# lottery
-
-lottery:
-
-  enabled: true
-
-  frequency: weekly
-
-  model:
-
-    type: no_loss
-
-    ticket_formula:
-
-      1_USD: 1_ticket
-
-  jackpot:
-
-    sources:
-      - yield
-      - protocol_fees
-
-    distribution:
-
-      jackpot: 70
-      treasury: 20
-      reserve: 10
-
----
-
-# randomness
-
-randomness:
-
-  provider:
-
-    type: chainlink_vrf
-
-  fallback:
-
-    type: drand
+    # USDC deposit routing (when USDC deposited)
+    kamino: 60
+    marginfi: 40
 
 ---
 
@@ -210,60 +177,28 @@ randomness:
 oracle:
 
   providers:
-
-    - chainlink
     - pyth
 
   feeds:
 
+    SOL/USD:
+      provider: pyth
+      feed_id: "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d"
+
     USDC/USD:
-      provider: chainlink
+      provider: pyth
+      feed_id: "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a"
+
+    JitoSOL/SOL:
+      provider: pyth
+
+    mSOL/SOL:
+      provider: pyth
 
     WLD/USD:
       provider: pyth
 
----
 
-# apy
-
-apy:
-
-  dynamic: true
-
-  update_interval: 1h
-
-  components:
-
-    lending_apy:
-
-      source: lending_rewards
-
-    reward_apy:
-
-      source: token_emissions
-
-    lottery_apy:
-
-      source: expected_value
-
-  formulas:
-
-    total_apy:
-
-      expression: |
-        lending_apy
-        + reward_apy
-        + lottery_apy
-
-    expected_lottery_apy:
-
-      expression: |
-        (
-          jackpot_size
-          * user_probability
-          * draws_per_year
-        )
-        / total_user_deposit
 
 ---
 
@@ -277,10 +212,11 @@ automation:
 
     jobs:
 
-      - compound
-      - rebalance
+      - rebalance_staking     # rebalance Jito/Marinade allocation
+      - compound              # auto-compound staking rewards
+      - rebalance_lending     # rebalance Kamino/Marginfi
       - distribute_rewards
-      - execute_lottery
+      - jupiter_swap          # swap harvested yield via Jupiter
 
 ---
 
@@ -294,32 +230,28 @@ workflows:
 
       - validate_asset
       - transfer_asset
+      - route_to_strategy     # Jito/Marinade for SOL | Kamino for USDC
       - mint_shares
-      - allocate_capital
-      - generate_tickets
 
   rewards:
 
     steps:
 
-      - harvest_yield
+      - harvest_staking_yield
+      - harvest_lending_yield
+      - harvest_mev_rewards
+      - jupiter_swap_to_reward_token
       - calculate_rewards
       - distribute_rewards
 
-  lottery:
 
-    steps:
-
-      - request_randomness
-      - draw_winner
-      - distribute_jackpot
 
   withdrawal:
 
     steps:
 
       - burn_shares
-      - release_liquidity
+      - unstake_or_release    # instant unstake (Marinade) or Jito queue
       - transfer_assets
 
 ---
@@ -335,15 +267,15 @@ functions:
     inputs:
 
       - name: asset
-        type: address
+        type: Pubkey
 
       - name: amount
-        type: uint256
+        type: u64
 
     outputs:
 
       - name: shares
-        type: uint256
+        type: u64
 
   withdraw:
 
@@ -352,12 +284,12 @@ functions:
     inputs:
 
       - name: shares
-        type: uint256
+        type: u64
 
     outputs:
 
       - name: assets
-        type: uint256
+        type: u64
 
   claim_rewards:
 
@@ -366,14 +298,9 @@ functions:
     inputs:
 
       - name: wallet
-        type: address
+        type: Pubkey
 
-  draw_winner:
 
-    visibility: public
-
-    access:
-      - automation_keeper
 
 ---
 
@@ -385,10 +312,13 @@ permissions:
     - pause
     - update_strategy
     - update_rewards
+    - update_allocation
 
   automation_keeper:
     - compound
-    - execute_lottery
+    - rebalance_staking
+    - rebalance_lending
+    - jupiter_swap
 
 ---
 
@@ -398,7 +328,9 @@ security:
 
   pausable: true
 
-  reentrancy_guard: true
+  pda_validation: true
+
+  owner_checks: true
 
   multisig:
 
@@ -409,8 +341,6 @@ security:
   emergency_mode:
 
     disable_deposits: true
-
-    disable_lottery: true
 
     allow_withdrawals: true
 
@@ -426,7 +356,8 @@ analytics:
     - active_users
     - realized_apy
     - expected_apy
-    - jackpot_size
+    - jito_mev_captured
+    - marinade_sol_staked
 
 ---
 
@@ -439,11 +370,13 @@ intents:
     risk: low
 
     strategy:
-      stable_lending
+      liquid_staking_stable
 
-  jackpot_hunter:
 
-    risk: medium
+
+  high_yield:
+
+    risk: high
 
     strategy:
-      maximize_ticket_weight
+      drift_leveraged_yield
