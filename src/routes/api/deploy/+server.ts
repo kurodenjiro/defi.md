@@ -223,7 +223,7 @@ async function executeDeployment(
       const timeout = setTimeout(() => {
         ws.close();
         reject(new Error('OpenClaw gateway timed out'));
-      }, 120000);
+      }, 600000);
 
       ws.on('open', () => {
         console.log('✅ Connected to socket, waiting for challenge...');
