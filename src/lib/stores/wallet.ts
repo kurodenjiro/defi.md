@@ -1,6 +1,6 @@
 import { writable, derived } from 'svelte/store';
 
-export type Chain = 'celo' | 'base' | 'near';
+export type Chain = 'solana' | 'near';
 
 export interface WalletState {
   connected: boolean;
@@ -13,9 +13,9 @@ export interface WalletState {
 const initialState: WalletState = {
   connected: false,
   address: null,
-  chain: 'celo',
+  chain: 'solana',
   privyReady: false,
-  balance: { USDC: 0, cUSD: 0, WLD: 0, LUCK: 0, stLUCK: 0 }
+  balance: { SOL: 0, USDC: 0, NEAR: 0, stLUCK: 0 }
 };
 
 function createWalletStore() {
@@ -30,10 +30,9 @@ function createWalletStore() {
         address,
         privyReady: true,
         balance: {
+          SOL: 2.5 + Math.random() * 10,
           USDC: 2500 + Math.random() * 5000,
-          cUSD: 1200 + Math.random() * 2000,
-          WLD: Math.random() * 200,
-          LUCK: Math.random() * 1000,
+          NEAR: 100 + Math.random() * 500,
           stLUCK: 0
         }
       }));

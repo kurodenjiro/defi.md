@@ -5,7 +5,7 @@ export const load: PageServerLoad = async () => {
   const sql = await getDb();
 
   // Fetch latest APY per chain from Postgres
-  const chains = ['solana', 'celo', 'base', 'near'] as const;
+  const chains = ['solana', 'near'] as const;
   const apyRows: Record<string, object> = {};
 
   for (const chain of chains) {

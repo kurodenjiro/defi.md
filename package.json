@@ -15,20 +15,31 @@
 		"@sveltejs/adapter-auto": "^7.0.1",
 		"@sveltejs/kit": "^2.57.0",
 		"@sveltejs/vite-plugin-svelte": "^7.0.0",
+		"@types/ws": "^8.18.1",
 		"svelte": "^5.55.2",
 		"svelte-check": "^4.4.6",
 		"typescript": "^6.0.2",
 		"vite": "^8.0.7"
 	},
 	"dependencies": {
+		"@ai-sdk/openai": "^3.0.63",
+		"@ai-sdk/svelte": "^4.0.177",
+		"@solana/wallet-adapter-base": "^0.9.27",
+		"@solana/wallet-adapter-wallets": "^0.19.38",
+		"@solana/web3.js": "^1.98.4",
 		"@sveltejs/adapter-node": "^5.5.4",
 		"@tanstack/svelte-query": "^6.1.28",
 		"@types/better-sqlite3": "^7.6.13",
+		"@types/marked": "^5.0.2",
+		"ai": "^6.0.177",
 		"better-sqlite3": "^12.9.0",
 		"chart.js": "^4.5.1",
+		"marked": "^18.0.3",
+		"mermaid": "^11.14.0",
 		"postgres": "^3.4.9",
 		"svelte-chartjs": "^4.0.1",
 		"viem": "^2.48.8",
-		"wagmi": "^3.6.9"
+		"wagmi": "^3.6.9",
+		"ws": "^8.20.0"
 	}
 }

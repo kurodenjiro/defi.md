@@ -1,0 +1,11 @@
+{
+  "name": "defi-token-deploy",
+  "version": "1.0.0",
+  "scripts": {
+    "deploy": "node compile-and-deploy.js"
+  },
+  "dependencies": {
+    "ethers": "^6.9.0",
+    "solc": "^0.8.20"
+  }
+}

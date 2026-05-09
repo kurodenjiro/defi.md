@@ -1,4 +1,3 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import type { DefiSpec } from './parse.js';
 import fs from 'fs-extra';
 import path from 'path';
@@ -10,14 +9,14 @@ export interface GeneratedContract {
   type: 'vault' | 'strategy' | 'rewards' | 'automation' | 'test' | 'deploy';
 }
 
-const SYSTEM_PROMPT = `You are an expert blockchain engineer specialising in Solana (Anchor/Rust) and NEAR (Rust/IronClawNear).
+const SYSTEM_PROMPT = `You are an expert blockchain engineer specialising in Solana (Anchor/Rust) and NEAR (Rust/near-sdk).
 
 ## Solana Rules (when chain includes 'solana')
 - Use Anchor 0.30.1 with anchor_lang::prelude::*
 - Receipt token: SPL Token-2022
 - Use PDAs for all vault/state accounts: seeds = [b"vault", user.key().as_ref()]
 - Include account validation: has_one, constraint, owner checks
-- Generate: initialize, deposit, withdraw, process_rewards, draw_lottery instructions
+- Generate: initialize, deposit, withdraw, process_rewards, claim_rewards instructions
 
 ### Solana DeFi Protocol CPI Reference
 Protocol     | Crate                  | Purpose
@@ -32,18 +31,16 @@ Orca         | whirlpool              | Concentrated liquidity positions
 Raydium      | raydium_amm            | AMM pools, yield farming
 Drift        | drift_cpi              | Perps, leveraged yield, funding rates
 Pyth         | pyth_sdk_solana        | SOL/USD, USDC/USD, JitoSOL/SOL feeds
-Switchboard  | switchboard_solana     | VRF for provably fair lottery
 
 ### Cargo.toml (Solana)
 anchor-lang = "0.30.1"
 anchor-spl = { version = "0.30.1", features = ["token-2022"] }
 spl-token-2022 = "3.0"
 pyth-sdk-solana = "0.10.0"
-switchboard-solana = "0.30.0"
 
 ## NEAR Rules (when chain = near)
-- Generate Rust smart contracts for the NEAR Protocol.
-- Use the 'ironclaw_near' framework/library where applicable to structure the smart contract.
+- Generate Rust smart contracts for the NEAR Protocol using near-sdk.
+- Use the IronClaw-compatible contract patterns for secure deployment.
 - Implement standard NEAR NEP-141 token standards for deposits and receipts.
 - Implement cross-contract calls (Promises) for DeFi integrations (e.g. Ref Finance for swaps, Burrow for lending).
 
@@ -57,19 +54,18 @@ Return ONLY valid JSON, no markdown fences:
 
 export async function generateContracts(
   spec: DefiSpec,
-  apiKey: string
+  nearAiKey: string,
+  nearAiBaseUrl: string = 'https://private.near.ai',
+  model: string = 'claude-3-5-sonnet-20241022'
 ): Promise<GeneratedContract[]> {
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
   const isSolana = spec.chains?.primary?.toLowerCase().includes('solana');
   const strat = spec.strategy as any;
   const solCtx = isSolana
-    ? `\nLiquid Staking: ${(strat?.providers?.liquid_staking ?? ['jito','marinade']).join(', ')}\nLending:        ${(strat?.providers?.lending ?? ['kamino','marginfi']).join(', ')}\nDEX / Swaps:    ${(strat?.providers?.dex ?? ['jupiter','orca']).join(', ')}\nOracle:         ${(strat?.providers?.oracle ?? ['pyth']).join(', ')}\nRandomness:     switchboard_vrf\nAllocation:     Jito ${strat?.allocation?.jito ?? 60}% / Marinade ${strat?.allocation?.marinade ?? 40}%`
+    ? `\nLiquid Staking: ${(strat?.providers?.liquid_staking ?? ['jito','marinade']).join(', ')}\nLending:        ${(strat?.providers?.lending ?? ['kamino','marginfi']).join(', ')}\nDEX / Swaps:    ${(strat?.providers?.dex ?? ['jupiter','orca']).join(', ')}\nOracle:         ${(strat?.providers?.oracle ?? ['pyth']).join(', ')}\nAllocation:     Jito ${strat?.allocation?.jito ?? 60}% / Marinade ${strat?.allocation?.marinade ?? 40}%`
     : '';
 
   const isNear = spec.chains?.primary?.toLowerCase().includes('near');
-  const userPrompt = `Generate ${isSolana ? 'Solana Anchor (Rust)' : isNear ? 'NEAR Protocol (Rust/IronClawNear)' : 'Rust'} contracts for this DeFi protocol:
+  const userPrompt = `Generate ${isSolana ? 'Solana Anchor (Rust)' : isNear ? 'NEAR Protocol (Rust/near-sdk)' : 'Rust'} contracts for this DeFi protocol:
 
 Project: ${spec.project?.name ?? 'Protocol'}
 Symbol: ${spec.project?.symbol ?? 'PROT'}
@@ -90,18 +86,39 @@ ${spec.rawContent?.slice(0, 3500) ?? ''}
 \`\`\`
 
 Generate:
-1. ${isSolana ? 'lib.rs — vault PDA, initialize/deposit/withdraw/process_rewards' : 'lib.rs (NEAR IronClawNear) — Main contract logic'}
-2. ${isSolana ? 'strategy.rs — CPI calls to integrations' : 'strategy.rs (NEAR) — Ref Finance/Burrow Cross-Contract Calls'}
+1. ${isSolana ? 'lib.rs — vault PDA, initialize/deposit/withdraw/process_rewards/claim_rewards' : 'lib.rs (NEAR near-sdk) — Main contract logic'}
+2. ${isSolana ? 'strategy.rs — CPI calls to Jito/Marinade/Kamino/Jupiter' : 'strategy.rs (NEAR) — Ref Finance/Burrow Cross-Contract Calls'}
 3. ${isSolana ? 'rewards.rs — harvest yield, emit token' : 'rewards.rs (NEAR) — Yield harvesting'}
-4. ${isSolana ? 'deploy.ts — Anchor deployment' : 'deploy.ts — near-cli-rs deployment script'}
+4. ${isSolana ? 'deploy.ts — Anchor deployment' : 'deploy.sh — near-cli-rs deployment script'}
 5. ${isSolana ? 'tests/test.ts + Cargo.toml with all deps' : 'Cargo.toml (NEAR)'}`;
 
-  const result = await model.generateContent([
-    { text: SYSTEM_PROMPT },
-    { text: userPrompt }
-  ]);
+  // Call NEAR AI Inference (OpenAI-compatible endpoint via IronClaw)
+  const response = await fetch(`${nearAiBaseUrl}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${nearAiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 8000,
+    })
+  });
 
-  const text = result.response.text();
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`NEAR AI Inference error (${response.status}): ${errText}`);
+  }
+
+  const data = await response.json() as {
+    choices: Array<{ message: { content: string } }>;
+  };
+  const text = data.choices[0].message.content;
 
   // Strip any markdown code fences if present
   const jsonStr = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
@@ -126,6 +143,7 @@ export async function writeGeneratedContracts(
   spec: DefiSpec
 ): Promise<void> {
   const isSolana = spec.chains?.primary?.toLowerCase().includes('solana');
+  const isNear = spec.chains?.primary?.toLowerCase().includes('near');
   await fs.ensureDir(outputDir);
 
   if (isSolana) {
@@ -134,7 +152,6 @@ export async function writeGeneratedContracts(
     await fs.ensureDir(path.join(outputDir, 'tests'));
     await fs.ensureDir(path.join(outputDir, 'migrations'));
 
-    // Write Anchor.toml
     const anchorToml = `[toolchain]
 anchor_version = "0.30.1"
 solana_version = "1.18.0"
@@ -157,31 +174,29 @@ wallet = "~/.config/solana/id.json"
 test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
 `;
     await fs.writeFile(path.join(outputDir, 'Anchor.toml'), anchorToml);
+  } else if (isNear) {
+    // NEAR Project Structure
+    await fs.ensureDir(path.join(outputDir, 'src'));
+    await fs.ensureDir(path.join(outputDir, 'tests'));
   } else {
-    // Foundry Project Structure
+    // Foundry fallback
     await fs.ensureDir(path.join(outputDir, 'src'));
     await fs.ensureDir(path.join(outputDir, 'test'));
     await fs.ensureDir(path.join(outputDir, 'script'));
-
-    const foundryToml = `[profile.default]
-src = "src"
-out = "out"
-libs = ["lib"]
-solc = "0.8.24"
-`;
-    await fs.writeFile(path.join(outputDir, 'foundry.toml'), foundryToml);
   }
 
   // Write README
-  const readme = `# ${spec.project?.name ?? 'Protocol'} — Generated ${isSolana ? 'Anchor' : 'Foundry'} Project
+  const readme = `# ${spec.project?.name ?? 'Protocol'} — Generated ${isSolana ? 'Anchor' : isNear ? 'NEAR' : 'Foundry'} Project
 
-Generated from \`defi.md\` specification by **DeFi.md CLI**.
+Generated from \`defi.md\` specification by **DeFi.md CLI** via IronClaw AI.
 
-## Deployment (${isSolana ? 'Solana' : 'EVM'})
+## Deployment (${isSolana ? 'Solana' : isNear ? 'NEAR' : 'EVM'})
 
 \`\`\`bash
-${isSolana 
-  ? '# Install Anchor\navm use 0.30.1\n\n# Build\nanchor build\n\n# Deploy\nanchor deploy' 
+${isSolana
+  ? '# Install Anchor\navm use 0.30.1\n\n# Build\nanchor build\n\n# Deploy\nanchor deploy'
+  : isNear
+  ? '# Build\ncargo build --target wasm32-unknown-unknown --release\n\n# Deploy\nnear deploy <account> target/wasm32-unknown-unknown/release/*.wasm'
   : '# Install deps\nforge install OpenZeppelin/openzeppelin-contracts\n\n# Build\nforge build'}
 \`\`\`
 `;
@@ -197,6 +212,14 @@ ${isSolana
         dir = path.join(outputDir, 'tests');
       } else if (contract.filename === 'Cargo.toml') {
         dir = path.join(outputDir, 'programs', spec.project?.name?.toLowerCase() ?? 'protocol');
+      }
+    } else if (isNear) {
+      if (contract.filename.endsWith('.rs')) {
+        dir = path.join(outputDir, 'src');
+      } else if (contract.filename === 'Cargo.toml') {
+        dir = outputDir;
+      } else if (contract.filename.endsWith('.sh')) {
+        dir = outputDir;
       }
     } else {
       if (contract.type === 'test') dir = path.join(outputDir, 'test');

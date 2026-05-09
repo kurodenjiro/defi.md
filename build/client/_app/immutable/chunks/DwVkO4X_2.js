@@ -1,0 +1,1 @@
+import"./C6Rrr3K72.js";import{n as e}from"./C3CWr3w12.js";export{e as createArchitectureServices};

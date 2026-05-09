@@ -16,7 +16,6 @@ export interface Position {
   asset: string;
   shares: number;
   depositUsd: number;
-  tickets: number;
   currentValue: number;
   earnings: number;
   updatedAt: number;
@@ -29,13 +28,13 @@ export interface StakingState {
   error: string | null;
 }
 
-const CHAINS: Chain[] = ['near', 'solana'];
+const CHAINS: Chain[] = ['solana', 'near'];
 
-// Mock smart contract APY fetching
+// Initial APY data — will be replaced by live contract reads once deployed
 function initialApy(): Record<Chain, ApyData> {
   return {
-    near: { chain: 'near', lendingApy: 6.1, rewardApy: 7.2, totalApy: 13.3, tvl: 890000, activeUsers: 341 },
-    solana: { chain: 'solana', lendingApy: 8.5, rewardApy: 12.0, totalApy: 20.5, tvl: 12500000, activeUsers: 8400 }
+    solana: { chain: 'solana', lendingApy: 8.5, rewardApy: 12.0, totalApy: 20.5, tvl: 12500000, activeUsers: 8400 },
+    near: { chain: 'near', lendingApy: 6.1, rewardApy: 7.2, totalApy: 13.3, tvl: 890000, activeUsers: 341 }
   };
 }
 
@@ -95,7 +94,7 @@ function createStakingStore() {
               const remaining = p.depositUsd - amount;
               if (remaining <= 0) return null;
               const ratio = remaining / p.depositUsd;
-              return { ...p, depositUsd: remaining, shares: p.shares * ratio, tickets: Math.floor(p.tickets * ratio), currentValue: remaining };
+              return { ...p, depositUsd: remaining, shares: p.shares * ratio, currentValue: remaining };
             })
             .filter((p): p is Position => p !== null)
         };
@@ -118,4 +117,3 @@ function createStakingStore() {
 export const staking = createStakingStore();
 export const totalTvl = derived(staking, $s => Object.values($s.apyData).reduce((sum, a) => sum + a.tvl, 0));
 export const totalPositionValue = derived(staking, $s => $s.positions.reduce((sum, p) => sum + p.currentValue, 0));
-export const totalTickets = derived(staking, $s => $s.positions.reduce((sum, p) => sum + p.tickets, 0));

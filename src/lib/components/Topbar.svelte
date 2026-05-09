@@ -3,6 +3,7 @@
   import type { Chain } from '$lib/stores/wallet';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
+  import { connectSolana, disconnectSolana } from '$lib/solana-wallet';
 
   const chains = [
     { id: 'near' as Chain, name: 'NEAR', icon: '🌐', color: '#00C1DE' },
@@ -25,28 +26,33 @@
   });
 
   async function connectWallet() {
+    if ($wallet.chain === 'solana') {
+      await connectSolana();
+      return;
+    }
+    
+    // Fallback/Legacy Privy logic
     if (privy) {
       try {
         await privy.login();
-        // Assuming Privy sets some user info or we listen to an event
-        // For now, if login succeeds, we mock the address it returns
         const address = await privy.getUser()?.wallet?.address || '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
         wallet.connect(address);
       } catch (err) {
         console.error("Privy login failed", err);
       }
     } else {
-      // Fallback if Privy SDK isn't loaded
       const mockAddress = '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
       wallet.connect(mockAddress);
     }
   }
 
   async function disconnect() {
-    if (privy) {
-      await privy.logout();
+    if ($wallet.chain === 'solana') {
+      await disconnectSolana();
+    } else {
+      if (privy) await privy.logout();
+      wallet.disconnect();
     }
-    wallet.disconnect();
   }
 
   function switchChain(chain: Chain) {
@@ -103,7 +109,7 @@
     {:else}
       <button class="connect-btn" on:click={connectWallet}>
         <span class="connect-icon">🔐</span>
-        Connect with Privy
+        Connect Wallet
       </button>
     {/if}
   </div>

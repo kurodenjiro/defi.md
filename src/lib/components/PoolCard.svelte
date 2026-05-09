@@ -68,7 +68,7 @@
       if (!res.ok) throw new Error();
 
       if (activeTab === 'stake') {
-        staking.addPosition({ chain, asset: selectedAsset, shares: amountNum * 0.9998, depositUsd: amountNum, tickets: 0 });
+        staking.addPosition({ chain, asset: selectedAsset, shares: amountNum * 0.9998, depositUsd: amountNum });
       } else if (myPosition) {
         staking.removePosition(myPosition.id, amountNum);
       }

@@ -31,7 +31,6 @@ export interface DefiSpec {
   vault?: Record<string, unknown>;
   strategy?: Record<string, unknown>;
   rewards?: Record<string, unknown>;
-  lottery?: Record<string, unknown>;
   automation?: Record<string, unknown>;
   security?: Record<string, unknown>;
   // raw markdown
@@ -70,8 +69,7 @@ export async function parseDefiMd(filePath: string): Promise<DefiSpec> {
       spec.strategy = parsed.data.strategy;
     } else if (key === 'rewards' && parsed.data.rewards) {
       spec.rewards = parsed.data.rewards;
-    } else if (key === 'lottery' && parsed.data.lottery) {
-      spec.lottery = parsed.data.lottery;
+
     } else if (key === 'automation' && parsed.data.automation) {
       spec.automation = parsed.data.automation;
     } else if (key === 'security' && parsed.data.security) {

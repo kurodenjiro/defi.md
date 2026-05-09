@@ -36,7 +36,7 @@
             {meta.icon} {meta.name}
           </div>
           <div class="pos-asset">{position.asset}</div>
-          <div class="pos-tickets">🎟 {position.tickets.toLocaleString()} tickets</div>
+          <div class="pos-tickets">🎟 {position.shares.toLocaleString()} shares</div>
         </div>
         <div class="pos-mid">
           <div class="pos-value">${position.currentValue.toFixed(2)}</div>

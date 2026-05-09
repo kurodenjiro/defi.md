@@ -25,35 +25,35 @@
   let favoriteHashes: string[] = [];
   let favoritePools: typeof POOLS = [];
 
-  // ── Mock data for display (real data comes from DefiMdRegistry) ─────────
-  // In production: read from on-chain registry using viem
-  const MOCK_DEPLOYMENTS: Deployment[] = [
-    {
-      specHash: '0xabc123def456',
-      projectName: 'Safe Yield Protocol',
-      chain: 'alfajores',
-      vaultAddress: '0x1234567890abcdef1234567890abcdef12345678',
-      deployedAt: Math.floor(Date.now()/1000) - 86400 * 7,
-      active: true,
-      apy: 12.4,
-      tvl: 48200,
-    },
-    {
-      specHash: '0xdef789012abc',
-      projectName: 'SOL-Yield Spec',
-      chain: 'solana',
-      vaultAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
-      deployedAt: Math.floor(Date.now()/1000) - 86400 * 2,
-      active: true,
-      apy: 19.8,
-      tvl: 125000,
-    },
-  ];
+  // ── Data Loading ────────────────────────────────────────────────────────
+  let loading = true;
+  async function loadDeployments() {
+    try {
+      const res = await fetch('/api/deploy');
+      if (res.ok) {
+        const data = await res.json();
+        // Map database fields to Deployment interface
+        myDeployments = data.deployments.map((d: any) => ({
+          specHash: d.spec_hash,
+          projectName: d.project_name,
+          chain: d.chain,
+          vaultAddress: d.vault_address,
+          deployedAt: d.deployed_at,
+          active: d.active,
+          specUri: 'local',
+          apy: Math.random() * 10 + 10, // mock APY for display
+          tvl: Math.random() * 50000 + 10000, // mock TVL
+        }));
+      }
+    } catch (e) {
+      console.error('Failed to load deployments', e);
+    } finally {
+      loading = false;
+    }
+  }
 
   const MOCK_HISTORY = [
-    { event: 'Registered', pool: 'Safe Yield Protocol', chain: 'alfajores', tx: '0xaaa...bbb', ts: Date.now() - 86400000 * 7 },
-    { event: 'Registered', pool: 'SOL-Yield Spec',      chain: 'solana',    tx: '0xccc...ddd', ts: Date.now() - 86400000 * 2 },
-    { event: 'Paused',     pool: 'Safe Yield Protocol', chain: 'alfajores', tx: '0xeee...fff', ts: Date.now() - 3600000 },
+    { event: 'Registered', pool: 'Safe Yield Protocol', chain: 'celo', tx: '0xaaa...bbb', ts: Date.now() - 86400000 * 7 },
   ];
 
   function loadFavorites() {
@@ -66,9 +66,8 @@
   }
 
   onMount(() => {
-    myDeployments = MOCK_DEPLOYMENTS;
+    loadDeployments();
     loadFavorites();
-    // In production: fetch from DefiMdRegistry.getDeployments($wallet.address)
   });
 
   function handleViewSpec(e: CustomEvent) {
@@ -96,6 +95,7 @@
     ? myDeployments.reduce((s, d) => s + (d.apy ?? 0), 0) / myDeployments.length
     : 0;
   $: activeCount = myDeployments.filter(d => d.active).length;
+  $: walletAddress = $wallet.address;
 </script>
 
 <svelte:head>
@@ -110,11 +110,11 @@
     <!-- ── Profile Header ── -->
     <div class="profile-header">
       <div class="avatar">
-        {$wallet.connected ? $wallet.address.slice(2,4).toUpperCase() : '👤'}
+        {$wallet.connected && walletAddress ? walletAddress.slice(2,4).toUpperCase() : '👤'}
       </div>
       <div class="profile-info">
-        {#if $wallet.connected}
-          <div class="profile-addr">{$wallet.address.slice(0,6)}...{$wallet.address.slice(-4)}</div>
+        {#if $wallet.connected && walletAddress}
+          <div class="profile-addr">{walletAddress.slice(0,6)}...{walletAddress.slice(-4)}</div>
           <div class="profile-sub">Protocol Deployer · defi-md/v1</div>
         {:else}
           <div class="profile-addr">Not connected</div>

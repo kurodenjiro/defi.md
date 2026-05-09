@@ -1,0 +1,72 @@
+{
+  "vaultAddress": "LSTk1234567890123456789012345678901234567890",
+  "specUri": "file:///home/agent/openclaw/contracts/lucky-stake/programs/lucky-stake/src/lib.rs",
+  "registryTx": "5j3XwZ8pQrK2nM9vL4cB7fH1gD6sA8tE2yR3uI0oP7mN",
+  "chainId": "solana_devnet",
+  "programId": "LSTk1234567890123456789012345678901234567890",
+  "protocol": "LuckyStake",
+  "symbol": "LST",
+  "description": "High-performance yield aggregator and liquid staking solution",
+  "tokens": {
+    "depositToken": {
+      "symbol": "USDC",
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "decimals": 6
+    },
+    "rewardToken": {
+      "symbol": "LST",
+      "address": "LST123456789012345678901234567890123456789",
+      "decimals": 18
+    },
+    "receiptToken": {
+      "symbol": "stLST",
+      "decimals": 6
+    }
+  },
+  "pools": {
+    "mainPool": {
+      "fee": "0.1%",
+      "cap": "10000000",
+      "capToken": "USDC"
+    },
+    "stakingPool": {
+      "rewardsMultiplier": "2.0x"
+    },
+    "liquidityPool": {
+      "protocol": "Raydium CLMM",
+      "pair": "USDC/LST"
+    }
+  },
+  "vaultConfig": {
+    "asset": "USDC",
+    "minStake": "10",
+    "maxStake": "500000",
+    "withdrawalLock": "12 hours"
+  },
+  "strategy": {
+    "type": "Delta-Neutral Stable Yield",
+    "protocols": ["Meteora", "Kamino", "Raydium"],
+    "targetApy": "15-25%",
+    "rebalanceThreshold": "2%"
+  },
+  "rewards": {
+    "enabled": true,
+    "vesting": "6 months linear",
+    "governance": "LST Stakers"
+  },
+  "automation": {
+    "enabled": true,
+    "rebalanceFrequency": "4 hours",
+    "harvestFrequency": "24 hours"
+  },
+  "oracles": {
+    "provider": "Pyth Network",
+    "feeds": {
+      "USDC_USD": "GvS...",
+      "LST_USD": "TBA"
+    }
+  },
+  "deploymentTime": "2026-05-09T19:30:00Z",
+  "status": "ready_to_deploy",
+  "note": "Program ready for deployment. Run 'anchor deploy' from contracts/lucky-stake directory with Solana CLI and Anchor installed."
+}

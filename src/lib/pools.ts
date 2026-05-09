@@ -2,7 +2,7 @@
 // Each pool maps to one of the DeFi.md `intents` + module configs
 
 export type RiskLevel = 'low' | 'medium' | 'high';
-export type Chain = 'evm' | 'solana';
+export type Chain = 'near' | 'solana';
 
 export type PoolId =
   // EVM
@@ -88,6 +88,7 @@ export interface Pool {
   color: string;
   icon: string;
   badge?: string;
+  ticketFormula?: string;
 
   // Chain
   chain?: Chain;

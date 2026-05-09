@@ -72,6 +72,21 @@ async function initSchema(sql: postgres.Sql) {
     );
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS deployments (
+      spec_hash     TEXT PRIMARY KEY,
+      user_id       TEXT NOT NULL REFERENCES users(id),
+      project_name  TEXT NOT NULL,
+      chain         TEXT NOT NULL,
+      vault_address TEXT NOT NULL,
+      spec_content  TEXT NOT NULL,
+      spec_uri      TEXT,
+      registry_tx   TEXT,
+      deployed_at   INTEGER NOT NULL DEFAULT EXTRACT(EPOCH FROM NOW()),
+      active        BOOLEAN NOT NULL DEFAULT true
+    );
+  `;
+
   // Seed initial APY data if empty
   const countRes = await sql`SELECT COUNT(*) FROM apy_snapshots`;
   if (countRes[0].count === '0') {

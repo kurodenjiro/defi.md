@@ -1,0 +1,1 @@
+import"./C6Rrr3K72.js";import{n as e}from"./DQ5AJJBI2.js";export{e as createPacketServices};
